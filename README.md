@@ -141,7 +141,11 @@ the network can't be reached, it runs its own access point instead.
    prompted.
 5. Tap the pad to capture the pointer. Your mouse and keyboard now drive the
    host — physical keys are forwarded only while the pad is captured.
-   **Esc** releases both.
+   **Esc** releases both. A desktop browser also goes fullscreen, because that
+   is what lets the keyboard lock hand Esc, Win and Alt+Tab to the host;
+   **Ctrl+Alt+Shift+K** leaves that mode. The chord is consumed before anything
+   is forwarded, so the host never sees it, and the browser's own two-second
+   Esc hold still works as a fallback.
 
 The code is remembered in `localStorage`, so step 4 is a one-time thing per
 browser. You can also skip it entirely with

@@ -133,7 +133,7 @@ function refreshCaptureUi() {
     escHintEl.textContent = !wsReady
       ? 'Link lost — Esc releases the mouse'
       : keysLocked
-        ? 'Keyboard captured — Esc goes to the host; hold it to release'
+        ? 'Keyboard captured · Ctrl+Alt+Shift+K releases'
         : 'Mouse and keyboard captured — Esc releases it';
   }
 }
@@ -488,6 +488,28 @@ function wantsKeyCapture() {
   return keyCaptureSupported() && window.matchMedia('(pointer: fine)').matches;
 }
 
+// Ctrl+Alt+Shift+K leaves capture.
+//
+// While the lock is on, Esc belongs to the host and the browser's own escape is
+// a two-second Esc hold - guaranteed by the spec, but invisible unless you
+// already know it. This chord is the page's own way out, and it is free: every
+// key reaches the page while the lock is on, the chord is consumed here before
+// anything is forwarded, and the host never sees the K. The modifier prefix
+// does reach the host, so releaseAll() runs on the way out and lifts it.
+//
+// Three separate modifiers is deliberate: a chord this unlikely to be wanted on
+// the host is worth the reach, and no default desktop shortcut uses all three
+// with K.
+const RELEASE_CHORD = { code: 'KeyK', ctrl: true, alt: true, shift: true };
+
+function isReleaseChord(e) {
+  return e.code === RELEASE_CHORD.code &&
+         e.ctrlKey === RELEASE_CHORD.ctrl &&
+         e.altKey === RELEASE_CHORD.alt &&
+         e.shiftKey === RELEASE_CHORD.shift &&
+         !e.metaKey;
+}
+
 async function requestKeyCapture() {
   if (!wantsKeyCapture() || keysLocked) return;
   try {
@@ -495,32 +517,52 @@ async function requestKeyCapture() {
     await navigator.keyboard.lock();
     keysLocked = true;
     refreshCaptureUi();
-    flash('Esc now goes to the host — hold it to release');
+    flash('Esc now goes to the host — Ctrl+Alt+Shift+K releases');
   } catch (_) {
     // Refused, or the permission prompt was dismissed. Everything still works;
     // Esc simply stays the browser's release gesture.
   }
 }
 
-function releaseKeyCapture() {
+// Dropping the lock is one state change, whether the page asked for it or the
+// browser did (a long Esc, a tab switch out of fullscreen).
+function dropKeyLock() {
   if (!keysLocked) return;
   keysLocked = false;
   try { navigator.keyboard.unlock(); } catch (_) {}
+  refreshCaptureUi();
+}
+
+function releaseKeyCapture() {
+  // Leave fullscreen even when the lock never took: a dismissed permission
+  // prompt leaves the page fullscreen with keysLocked false, and that state
+  // still needs a way out.
   if (document.fullscreenElement) {
+    // The spec's order: leave fullscreen first, then unlock. Doing it the other
+    // way round can show a second "escape fullscreen" message for a moment.
     document.exitFullscreen().catch(() => {});
   }
-  refreshCaptureUi();
+  dropKeyLock();
 }
 
 function onFullscreenChange() {
   // The browser's escape hatch is a long Esc press. Leaving fullscreen that way
   // must not leave the keyboard locked and the page unable to see it.
   if (!document.fullscreenElement && keysLocked) {
-    keysLocked = false;
-    try { navigator.keyboard.unlock(); } catch (_) {}
-    refreshCaptureUi();
+    dropKeyLock();
     releaseAll();
   }
+}
+
+// Everything off in one gesture: the keyboard lock, the fullscreen it needs,
+// the pointer, and anything still held. The release chord comes through here.
+function releaseCapture() {
+  releaseKeyCapture();
+  releaseAll();
+  if (document.pointerLockElement === pad) {
+    try { document.exitPointerLock(); } catch (_) {}
+  }
+  refreshCaptureUi();
 }
 
 function capturing() {
@@ -1248,6 +1290,8 @@ function captureActive() {
 
 function onCaptureKeyDown(e) {
   if (!captureActive()) return;
+  // The release chord is ours, not the host's, whichever keyboard is driving.
+  if (isReleaseChord(e)) return;
   // An empty code is Android's "the IME consumed this" (keyCode 229); the text
   // arrives as beforeinput, and sending anything here types it twice.
   if (!e.code || e.isComposing) return;
@@ -1357,6 +1401,17 @@ function onKeyDown(e) {
     if (e.key === 'Escape') { e.preventDefault(); closeHelp(); }
     return;
   }
+  // The way out, checked before the forwarding rules so it is consumed rather
+  // than typed at the host. It tests capturing() rather than captured: the
+  // keyboard lock deliberately outlives the pointer, and the chord has to work
+  // in that state too.
+  if (isReleaseChord(e)) {
+    if (!capturing()) return;
+    e.preventDefault();
+    releaseCapture();
+    flash('Released — keys belong to the browser again');
+    return;
+  }
   // Without the keyboard lock, Esc is the browser's release gesture and must
   // stay that way. With it, Esc belongs to the host like every other key.
   if (e.key === 'Escape' && captured && !keysLocked) return;
@@ -1374,6 +1429,9 @@ function onKeyDown(e) {
 
 function onKeyUp(e) {
   if (helpVisible()) return;
+  // Its keydown was consumed, so its keyup is too: nothing was ever sent to
+  // the host for this key.
+  if (isReleaseChord(e)) return;
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
   // Losing capture runs releaseAll(), so a release that arrives afterwards has
   // nothing to lift and must not be sent either.
@@ -2076,6 +2134,8 @@ return {
   set dragHeld(v) { dragHeld = v; },
   get captured() { return captured; },
   set captured(v) { captured = v; refreshCaptureUi(); },
+  get keysLocked() { return keysLocked; },
+  set keysLocked(v) { keysLocked = v; refreshCaptureUi(); },
   onSocketOpen,
   onSocketClose,
   openHelp,

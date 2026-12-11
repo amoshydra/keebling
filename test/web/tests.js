@@ -994,6 +994,63 @@ __webTests.push({
 
 __webTests.push({
   page: 'control',
+  name: 'Ctrl+Alt+Shift+K releases capture and is never typed at the host',
+  fn: async () => {
+    const help = document.getElementById('help');
+    if (help && !help.hidden) document.getElementById('helpClose').click();
+
+    __resetInput();
+    const cap = __capture();
+    // The state the chord exists for: fullscreen keyboard lock, where Esc
+    // belongs to the host.
+    PadView.captured = true;
+    PadView.keysLocked = true;
+    try {
+      const hint = document.getElementById('escHint').textContent;
+      __assert(/Ctrl\+Alt\+Shift\+K/.test(hint),
+        `the locked hint does not name the way out: "${hint}"`);
+
+      const ev = new KeyboardEvent('keydown', {
+        key: 'k', code: 'KeyK', ctrlKey: true, altKey: true, shiftKey: true,
+        cancelable: true,
+      });
+      window.dispatchEvent(ev);
+      await __sleep(10);
+
+      __assert(ev.defaultPrevented, 'the release chord was not consumed');
+      __assert(PadView.keysLocked === false, 'the chord left the keyboard locked');
+      // 0x05 is release-everything: the chord's own modifiers were forwarded
+      // before the K arrived, so leaving has to lift them.
+      __assert(cap.some((r) => r[0] === 5),
+        'the chord did not release keys held on the host');
+      // KeyK is 0x0E. It must appear in no keyboard report at all.
+      __assert(!cap.some((r) => r[0] === 2 && r.slice(2).includes(0x0e)),
+        'the chord sent its K to the host');
+
+      // Near-misses stay ordinary keys, so Ctrl+Alt+K still reaches the host.
+      // Its keydown is preventable like every other forwarded key - what must
+      // not happen is a release.
+      PadView.captured = true;
+      cap.length = 0;
+      window.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'k', code: 'KeyK', ctrlKey: true, altKey: true, cancelable: true,
+      }));
+      await __sleep(10);
+      __assert(cap.some((r) => r[0] === 2 && r.slice(2).includes(0x0e)),
+        'Ctrl+Alt+K was not forwarded to the host');
+      __assert(!cap.some((r) => r[0] === 5),
+        'Ctrl+Alt+K released capture');
+    } finally {
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'k', code: 'KeyK' }));
+      PadView.keysLocked = false;
+      PadView.captured = false;
+      __resetInput();
+    }
+  },
+});
+
+__webTests.push({
+  page: 'control',
   name: 'a latched modifier looks different from a pressed key',
   fn: async () => {
     __resetInput();
