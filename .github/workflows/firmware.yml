@@ -1,0 +1,93 @@
+name: Firmware
+
+# The Pages workflow proves the UI and the host tests are green, but it never
+# compiles the firmware: a C error, a broken component, or a bad partition
+# table could reach main without anything going red. This job is the compile
+# check, and it leaves a flashable image behind.
+#
+# Separate from "CI and Pages" on purpose: the site should not wait five
+# minutes for a toolchain it does not use. A red firmware build next to a green
+# deploy is visible on the repo landing page, and the artifact is what a user
+# with a blank board wants anyway.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # The firmware embeds main/web/dist, so the UI is a build input here, not
+      # a separate artifact. main/CMakeLists.txt fails loudly without it.
+      - name: Build the web UI
+        run: pnpm build
+
+      # Pinned to the ESP-IDF the project is developed and flashed against
+      # (README.md, Build). The image carries the toolchain, so nothing is
+      # installed on the runner and a version bump is a one-line change.
+      - name: Build the firmware
+        run: |
+          docker run --rm \
+            --volume "$PWD:/project" \
+            --workdir /project \
+            espressif/idf:v5.3.2 \
+            idf.py build
+
+      # One image for a blank board: the same three files build/flash_args
+      # describes, merged, so the offsets cannot be typed wrong. The source
+      # images stay in the artifact for a partial flash.
+      - name: Merge a single flashable image
+        run: |
+          docker run --rm \
+            --volume "$PWD:/project" \
+            --workdir /project/build \
+            espressif/idf:v5.3.2 \
+            esptool.py --chip esp32s3 merge_bin -o keebling-full.bin @flash_args
+
+      - name: Record the sizes
+        run: |
+          {
+            echo '### Firmware'
+            echo
+            echo '| file | bytes |'
+            echo '|---|---:|'
+            for f in build/keebling-full.bin build/keebling.bin; do
+              echo "| $(basename "$f") | $(stat -c%s "$f") |"
+            done
+            echo
+            echo "Flash the merged image over USB: \`esptool.py --chip esp32s3 write_flash 0x0 keebling-full.bin\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keebling-firmware-${{ github.sha }}
+          path: |
+            build/keebling-full.bin
+            build/keebling.bin
+            build/bootloader/bootloader.bin
+            build/partition_table/partition-table.bin
+            build/keebling.elf
+          if-no-files-found: error
+          retention-days: 30

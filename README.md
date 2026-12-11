@@ -91,6 +91,15 @@ Registry on the first build.
 If `flash` fails to connect: hold **BOOT**, start the flash, release BOOT once
 "Connecting…" appears.
 
+The same build runs in CI (`.github/workflows/firmware.yml`) inside the pinned
+`espressif/idf:v5.3.2` image, and every run leaves a `keebling-firmware-<sha>`
+artifact on the workflow page. It carries `keebling-full.bin`, a merge of the
+bootloader, partition table and app image, so a blank board needs one command:
+
+```
+esptool.py --chip esp32s3 write_flash 0x0 keebling-full.bin
+```
+
 ### Working on the UI without flashing
 
 The UI is embedded in the firmware, so changing `main/web` normally costs a
