@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.2.1 — 2026-12-12
+
+Wake a sleeping host from the pad.
+
+- **Remote wakeup on the first report.** A suspended USB bus stops polling, so
+  a keypress was accepted by the endpoint and never read — indistinguishable
+  from the host ignoring the keyboard. When something is queued and the bus is
+  down, the device now asks the host to resume and keeps the report queued; the
+  10 ms retry delivers it once the bus is up. The request is only made when
+  there is something to send and at most every 250 ms, so an idle dongle never
+  keeps the host awake.
+- **The permission is the host's.** macOS enables `DEVICE_REMOTE_WAKEUP` at
+  enumeration. A dongle that resets while the host is asleep cannot wake it
+  until the host has been woken once and the device re-plugged — the same rule
+  a new USB keyboard follows.
+
 ## v0.2.0 — 2026-12-12
 
 Pairing, naming, and a way out of capture.
