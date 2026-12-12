@@ -101,15 +101,13 @@ jobs:
 
       # A tag is a promise that this exact binary was flashed, so the merged
       # image goes on the release page rather than staying an artifact that
-      # expires. gh is preinstalled on the runner; no third-party action.
+      # expires.
       #
       # The notes come from CHANGELOG.md: GitHub's generated notes only see
       # pull requests, and most of this history is direct commits. A tag
       # without an entry is a mistake worth failing on.
-      - name: Attach the image to the release
+      - name: Extract the changelog entry
         if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           awk -v heading="## $GITHUB_REF_NAME " '
             /^## / { inside = (index($0, heading) == 1); next }
@@ -119,17 +117,23 @@ jobs:
             echo "::error::CHANGELOG.md has no section for $GITHUB_REF_NAME"
             exit 1
           fi
+          cat /tmp/notes.md >> "$GITHUB_STEP_SUMMARY"
 
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release edit "$GITHUB_REF_NAME" --notes-file /tmp/notes.md
-          else
-            gh release create "$GITHUB_REF_NAME" \
-              --title "$GITHUB_REF_NAME" \
-              --notes-file /tmp/notes.md
-          fi
-
-          gh release upload "$GITHUB_REF_NAME" --clobber \
-            build/keebling-full.bin \
-            build/keebling.bin \
-            build/bootloader/bootloader.bin \
+      # Explicit draft:false and fail_on_unmatched_files: a release with no
+      # binary is worse than a red run, and gh's create/edit split was silently
+      # leaving the tag annotation as the body.
+      - name: Attach the image to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Keebling ${{ github.ref_name }}
+          body_path: /tmp/notes.md
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
+          files: |
+            build/keebling-full.bin
+            build/keebling.bin
+            build/bootloader/bootloader.bin
             build/partition_table/partition-table.bin
