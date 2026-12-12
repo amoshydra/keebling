@@ -47,6 +47,36 @@ static void test_refused_report_is_retried(void) {
     CHECK_INT(second->keys[0], 0x04);
 }
 
+// A suspended bus is not a refusal: the endpoint takes the report and nobody
+// reads it. Nothing may be cleared, exactly one resume request goes out, and
+// the press leaves as soon as the host is polling again.
+static void test_suspended_bus_wakes_and_keeps_the_report(void) {
+    fake_suspended = true;
+    // Past any rate limit an earlier test may have left behind.
+    test_clock_advance(500 * 1000);
+
+    const uint8_t keys[6] = {0x04};   // 'a'
+    input_keyboard(0, keys);
+
+    CHECK_INT(fake_count(CALL_KEYBOARD), 0);   // nothing was delivered
+    CHECK_INT(fake_wake_calls, 1);
+
+    // The request drives the bus for up to 15 ms; a flush that close behind it
+    // must not ask again.
+    input_hid_flush();
+    CHECK_INT(fake_wake_calls, 1);
+
+    // The host resumed: the queued press goes out, unchanged, exactly once.
+    fake_suspended = false;
+    input_hid_flush();
+
+    const fake_call *sent = fake_last(CALL_KEYBOARD);
+    CHECK(sent != NULL);
+    CHECK(sent->accepted);
+    CHECK_INT(sent->keys[0], 0x04);
+    CHECK_INT(fake_count(CALL_KEYBOARD), 1);
+}
+
 // Landing a change during a send. The competing flush is refused, exactly the
 // situation the dirty flag exists for: if the outer flush cleared the flag
 // after its own send succeeded, the newer state would be swallowed.
@@ -277,6 +307,9 @@ int main(void) {
     input_state_init();
 
     RUN(test_refused_report_is_retried);
+    reset_state();
+
+    RUN(test_suspended_bus_wakes_and_keeps_the_report);
     reset_state();
 
     RUN(test_change_during_send_is_not_swallowed);

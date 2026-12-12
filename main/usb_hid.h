@@ -15,6 +15,18 @@ void usb_hid_init(void);
 // True while a host is enumerated. Reports sent while false go nowhere.
 bool usb_hid_mounted(void);
 
+// True while the host has suspended the bus. It stops polling, so a report is
+// not refused - it is accepted by the endpoint and never read. Callers keep
+// their state queued and retry, and ask for a resume with usb_hid_wake_host().
+bool usb_hid_suspended(void);
+
+// Ask a suspended host to resume. True when the request went out, which needs
+// the host to have enabled remote wakeup on this device (the configuration
+// descriptor offers it); false when it did not, and the bus stays down until
+// the host wakes for its own reasons. Blocks for 1-15 ms while dwc2 drives the
+// resume signal, so callers rate-limit.
+bool usb_hid_wake_host(void);
+
 // Send a keyboard report. mod = modifier bitmask, keys = up to 6 usage IDs.
 // Returns true if queued successfully.
 bool usb_hid_keyboard_report(uint8_t mod, const uint8_t keys[6]);

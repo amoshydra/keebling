@@ -194,6 +194,17 @@ bool usb_hid_mounted(void) {
     return tud_mounted();
 }
 
+bool usb_hid_suspended(void) {
+    return tud_suspended();
+}
+
+bool usb_hid_wake_host(void) {
+    // TinyUSB only sends the request when the host set DEVICE_REMOTE_WAKEUP,
+    // and the dwc2 port drives DCTL.RWUSIG for the 1-15 ms the spec allows,
+    // so this call blocks for about that long.
+    return tud_remote_wakeup();
+}
+
 bool usb_hid_led_state(uint8_t *out) {
     if (!s_leds_known) return false;
     if (out) *out = s_leds;

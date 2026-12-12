@@ -520,6 +520,14 @@ the token matches.
 `0x02` sends the **complete set of currently-held keys**, not a delta. USB HID reports
 are snapshots of current state, so this maps 1:1 onto the hardware with no queue.
 
+When the host suspends the bus it stops polling, so a report is not *refused* —
+it would be accepted and never read. A pending report therefore asks the host to
+resume with a USB remote wakeup request and stays queued; the 10 ms retry
+delivers it once the bus is up. That is what lets a keypress wake a sleeping
+machine whose port still has power. The request is only made when something is
+waiting, and at most every 250 ms, because waking an idle host would stop it
+sleeping at all.
+
 ### Endpoints
 
 | Endpoint | Auth | Purpose |

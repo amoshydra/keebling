@@ -13,6 +13,10 @@ static const char *TAG = "input_state";
 // release everything. Covers dropped WebSockets, crashed tabs, dead WiFi.
 #define WATCHDOG_TIMEOUT_US  (5 * 1000 * 1000)
 
+// How often a suspended bus may be asked to resume. The request drives the bus
+// for up to 15 ms, and a held key would otherwise ask on every 10 ms tick.
+#define WAKE_RETRY_US        (250 * 1000)
+
 // Serialises access to the USB report API: reports arrive from the WebSocket
 // task, the watchdog task, and the WiFi event task.
 static SemaphoreHandle_t s_lock;
@@ -132,6 +136,26 @@ void input_hid_flush(void) {
         s_pending_dx = s_pending_dy = s_pending_wheel = 0;
         s_kbd_dirty = s_mouse_btn_dirty = s_consumer_dirty = false;
         unlock();
+        return;
+    }
+
+    // A suspended bus is not a refusal: the host has stopped polling, so the
+    // endpoint accepts the report and nobody reads it. Nothing clears here -
+    // the state stays queued - and the host is asked to resume, which is the
+    // only way it learns there is something to read. Not a request on an idle
+    // bus: waking a sleeping machine every 250 ms would make it never sleep.
+    if (usb_hid_suspended()) {
+        lock();
+        const bool pending = s_kbd_dirty || s_mouse_btn_dirty || s_consumer_dirty ||
+                             s_pending_dx || s_pending_dy || s_pending_wheel;
+        unlock();
+
+        static int64_t last_wake_us = 0;
+        const int64_t now = esp_timer_get_time();
+        if (pending && (now - last_wake_us) > WAKE_RETRY_US) {
+            last_wake_us = now;
+            usb_hid_wake_host();
+        }
         return;
     }
 

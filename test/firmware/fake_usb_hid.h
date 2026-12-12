@@ -31,6 +31,11 @@ extern fake_call fake_calls[FAKE_MAX_CALLS];
 extern int fake_call_count;
 extern bool fake_mounted;
 
+// Model a host that has suspended the bus: reports are accepted by the fake
+// endpoint but never delivered, and every wake request is counted.
+extern bool fake_suspended;
+extern int fake_wake_calls;
+
 // What the next report of each kind returns. A test flips these to model a
 // busy or absent endpoint.
 extern bool fake_accept_keyboard;

@@ -8,6 +8,9 @@ fake_call fake_calls[FAKE_MAX_CALLS];
 int fake_call_count;
 bool fake_mounted = true;
 
+bool fake_suspended = false;
+int fake_wake_calls = 0;
+
 bool fake_accept_keyboard = true;
 bool fake_accept_mouse = true;
 bool fake_accept_consumer = true;
@@ -26,6 +29,8 @@ static fake_call *record(fake_call_kind kind) {
 
 void fake_reset(void) {
     fake_mounted = true;
+    fake_suspended = false;
+    fake_wake_calls = 0;
     fake_accept_keyboard = true;
     fake_accept_mouse = true;
     fake_accept_consumer = true;
@@ -58,6 +63,15 @@ int fake_count(fake_call_kind kind) {
 
 bool usb_hid_mounted(void) {
     return fake_mounted;
+}
+
+bool usb_hid_suspended(void) {
+    return fake_suspended;
+}
+
+bool usb_hid_wake_host(void) {
+    fake_wake_calls++;
+    return true;
 }
 
 bool usb_hid_keyboard_report(uint8_t mod, const uint8_t keys[6]) {
