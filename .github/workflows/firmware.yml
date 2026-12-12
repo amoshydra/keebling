@@ -13,6 +13,9 @@ name: Firmware
 on:
   push:
     branches: [main]
+    # A tag is how a build becomes a release asset instead of a 30-day
+    # artifact that quietly expires.
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -27,6 +30,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # Creating the release is the only write this workflow needs, and only on a
+    # tag; branch and pull-request runs still get a read-only token.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -91,3 +98,24 @@ jobs:
             build/keebling.elf
           if-no-files-found: error
           retention-days: 30
+
+      # A tag is a promise that this exact binary was flashed, so the merged
+      # image goes on the release page rather than staying an artifact that
+      # expires. gh is preinstalled on the runner; no third-party action.
+      - name: Attach the image to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes \
+            build/keebling-full.bin \
+            build/keebling.bin \
+            build/bootloader/bootloader.bin \
+            build/partition_table/partition-table.bin \
+          || gh release upload "$GITHUB_REF_NAME" --clobber \
+            build/keebling-full.bin \
+            build/keebling.bin \
+            build/bootloader/bootloader.bin \
+            build/partition_table/partition-table.bin
