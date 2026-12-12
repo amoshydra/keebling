@@ -93,8 +93,10 @@ If `flash` fails to connect: hold **BOOT**, start the flash, release BOOT once
 
 The same build runs in CI (`.github/workflows/firmware.yml`) inside the pinned
 `espressif/idf:v5.3.2` image, and every run leaves a `keebling-firmware-<sha>`
-artifact on the workflow page. It carries `keebling-full.bin`, a merge of the
-bootloader, partition table and app image, so a blank board needs one command:
+artifact on the workflow page. Tagged versions are attached to a
+[release](https://github.com/amoshydra/keebling/releases), whose notes come from
+`CHANGELOG.md`. The merged image is `keebling-full.bin`: bootloader, partition
+table and app in one file, so a blank board needs one command:
 
 ```
 esptool.py --chip esp32s3 write_flash 0x0 keebling-full.bin
