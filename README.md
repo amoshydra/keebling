@@ -528,6 +528,13 @@ machine whose port still has power. The request is only made when something is
 waiting, and at most every 250 ms, because waking an idle host would stop it
 sleeping at all.
 
+The permission for that request is the host's, and it is granted at enumeration.
+If the device resets, or is plugged in, while the host is already asleep, macOS
+has not enabled `DEVICE_REMOTE_WAKEUP` for that session and the first key does
+nothing. Wake the host once and replug — the same thing a new USB keyboard
+needs, and the reason a keyboard that has been plugged in all along wakes the
+machine while one added during sleep does not.
+
 ### Endpoints
 
 | Endpoint | Auth | Purpose |
